@@ -17,6 +17,7 @@ OpenSCAD file or a Python generator).
 | Step_Stool_Foot | Foot for a step stool. | STL, [OnShape document](Step_Stool_Foot/OnShape_Document.md) |
 | Tripod_Speaker_Mount | Plate that mounts a speaker on a tripod. | STEP, STL, [OnShape document](Tripod_Speaker_Mount/OnShape_Document.md) |
 | Ukotoa_Frame | Hexagon lattice frame. | STEP, STL, [OnShape document](Ukotoa_Frame/OnShape_Document.md) |
+| [Vacuum_Hose_Adapter](Vacuum_Hose_Adapter/README.md) | Hose adapter, 1.77" ID socket to 1.73" ID socket, straight and 90 degree elbow, oriented for printing. | Python generator, STL |
 | [L_Square](L_Square/README.md) | Flat L-shaped square plate, 6" x 5" with 1.5" arms, 1/8" thick, one 1/4" hole in the corner. | Python generator, STL, source drawing PDF |
 | [House_Mesilla](House_Mesilla/README.md) | Detailed model of a two-story Centex "Mesilla" (Elevation R) house, generated in Python from the builder's vector floor plan. Browser viewer, glTF file and four stackable 1:80 print pieces. | Python generator, `plan.json`, HTML viewer, GLB, STL |
 
