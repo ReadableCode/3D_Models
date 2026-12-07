@@ -3,22 +3,22 @@
 # dependencies = ["manifold3d", "numpy", "trimesh", "rtree"]
 # ///
 # %%
-"""Custom vacuum hose adapter: 1.77" ID socket to 1.73" ID socket.
+"""Custom vacuum hose adapter: 1.77" ID socket to 42 mm ID socket.
 
 Builds two versions from the drawing (4.00" overall when straight); both
 socket diameters get --clearance added so the printed holes come out at size:
-  - straight: 1.50" deep 1.77" socket, 0.25" stop band, 2.25" deep 1.73"
-              socket; prints standing on the 1.77" mouth with no supports
-              (the stop lip facing the bed is a cone, not a flat ledge)
+  - straight: 1.50" deep 1.77" socket, 0.25" taper, 2.25" deep 42 mm socket;
+              prints standing on the 1.77" mouth with no supports (the bore
+              narrows through the taper, so nothing faces the bed)
   - elbow:    the same two sockets at 90 degrees, built to print standing on
-              the 1.73" socket mouth
+              the 42 mm socket mouth
 
 The elbow turns through two mitered joints (40 then 50 degrees), so every
 inside ceiling above the bottom opening slopes 50 degrees and needs no
 support; the slicer only supports the inside of the horizontal socket, from
 the part itself. A breakaway block under the horizontal arm replaces
-supports from the plate. The stop band / middle passage has a slightly
-smaller bore, so each hose stops at the end of its socket.
+supports from the plate. There is no stop lip: the 1.77" socket tapers
+straight down to the 42 mm bore, which runs on through the elbow.
 """
 
 import argparse
@@ -35,7 +35,6 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--wall", type=float, default=3.0, help="wall at the 1.77in socket, mm")
 parser.add_argument("--clearance", type=float, default=0.3,
                     help="added to each socket diameter for printed-hole shrink and a slip fit, mm")
-parser.add_argument("--stop-id", type=float, default=1.60, help="bore of stop band / middle passage, in")
 parser.add_argument("--support-gap", type=float, default=0.3,
                     help="gap between the breakaway support and the elbow, mm (keep above layer height)")
 parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent)
@@ -43,9 +42,8 @@ args, _ = parser.parse_known_args()
 
 N = 128
 A_ID, A_LEN = 1.77 * IN + args.clearance, 1.50 * IN  # first socket (horizontal on the elbow)
-B_ID, B_LEN = 1.73 * IN + args.clearance, 2.25 * IN  # second socket (vertical on the elbow)
-BAND_LEN = 0.25 * IN
-STOP_R = args.stop_id * IN / 2
+B_ID, B_LEN = 42.0 + args.clearance, 2.25 * IN  # second socket (vertical on the elbow)
+BAND_LEN = 0.25 * IN  # taper from A_ID down to B_ID
 OUT_R = A_ID / 2 + args.wall
 CHAMFER = 1.0  # lead-in at each socket mouth
 EPS = 0.01
@@ -60,19 +58,21 @@ def tube_bore(r, length, chamfer_at_mouth=True):
     return bore
 
 
-STRAIGHT_LIP = 3.0  # cone from socket A down to STOP_R, facing the bed: ~2.3mm over 3mm, steeper than 45
+def taper_cone():
+    """Cone along +Z from A_ID at z=0 to B_ID at z=BAND_LEN, carried 0.5mm past both ends
+    (at the same slope) so it swallows the edges of the bores it joins."""
+    k = (A_ID - B_ID) / 2 / BAND_LEN
+    return Manifold.cylinder(BAND_LEN + 1.0, A_ID / 2 + 0.5 * k, B_ID / 2 - 0.5 * k, N).translate((0, 0, -0.5))
 
 
 def straight():
     """Print orientation: socket A mouth on the bed, socket B mouth on top."""
     total = A_LEN + BAND_LEN + B_LEN
     body = Manifold.cylinder(total, OUT_R, OUT_R, N)
-    bore_a = tube_bore(A_ID / 2, A_LEN - EPS)
-    taper = (A_ID / 2 - STOP_R) / STRAIGHT_LIP  # cone starts 0.5mm early so it swallows the bore's top edge
-    lip = Manifold.cylinder(STRAIGHT_LIP + 0.5, A_ID / 2 + 0.5 * taper, STOP_R, N).translate((0, 0, A_LEN - 0.5))
-    band = Manifold.cylinder(BAND_LEN + 2, STOP_R, STOP_R, N).translate((0, 0, A_LEN - 1))
+    bore_a = tube_bore(A_ID / 2, A_LEN - 0.25)
+    taper = taper_cone().translate((0, 0, A_LEN))
     bore_b = tube_bore(B_ID / 2, B_LEN).mirror((0, 0, 1)).translate((0, 0, total))
-    return body - bore_a - lip - band - bore_b
+    return body - bore_a - taper - bore_b
 
 
 def straight_overhangs(m):
@@ -84,14 +84,13 @@ def straight_overhangs(m):
           f"flattest downward surface {steepest:.0f} deg from horizontal")
 
 
-# ---------- elbow, in print orientation (Z up, 1.73in mouth on the bed) ----------
+# ---------- elbow, in print orientation (Z up, 42 mm mouth on the bed) ----------
 MID_ANGLE = 50.0  # middle leg, degrees above horizontal: its inside ceiling slopes this much
-LIP_LEN = 2.0  # cone from socket B bore down to STOP_R: 1.8mm over 2mm, steeper than 45
-J1 = np.array([0.0, 0.0, B_LEN + LIP_LEN + 9.0])  # top of the vertical leg (clears the miter dip)
+J1 = np.array([0.0, 0.0, B_LEN + 11.0])  # top of the vertical leg (clears the miter dip)
 MID_DIR = np.array([-np.cos(np.radians(MID_ANGLE)), 0.0, np.sin(np.radians(MID_ANGLE))])
 J2_X = -36.0  # end of the middle leg: horizontal ceilings start clear of the bottom opening
 J2 = J1 + MID_DIR * (-J2_X / np.cos(np.radians(MID_ANGLE)))
-A_STOP_LEN = 14.0  # horizontal stop passage between the miter and socket A
+A_STOP_LEN = 14.0  # horizontal run between the miter and socket A (holds the taper)
 A_MOUTH_X = J2[0] - A_STOP_LEN - A_LEN
 UP, LEFT = np.array([0.0, 0.0, 1.0]), np.array([-1.0, 0.0, 0.0])
 
@@ -146,14 +145,14 @@ def path(r, overshoot=0.0):
 
 def elbow():
     body = path(OUT_R)
-    passage = path(STOP_R, overshoot=1.0)
-    # socket B: vertical, mouth on the bed, then a cone down to the stop bore
-    bore_b = tube_bore(B_ID / 2, B_LEN - EPS)
-    taper = (B_ID / 2 - STOP_R) / LIP_LEN  # cone starts 0.5mm early so it swallows the bore's top edge
-    lip_b = Manifold.cylinder(LIP_LEN + 0.5, B_ID / 2 + 0.5 * taper, STOP_R, N).translate((0, 0, B_LEN - 0.5))
-    # socket A: horizontal, mouth at A_MOUTH_X; its inner end is a flat stop ring
-    bore_a = orient(tube_bore(A_ID / 2, A_LEN), np.array([A_MOUTH_X, 0, J2[2]]), -LEFT)
-    return body - passage - bore_b - lip_b - bore_a
+    # the 42 mm bore runs the whole path; socket B is its bottom end
+    passage = path(B_ID / 2, overshoot=1.0)
+    mouth_b = Manifold.cylinder(CHAMFER + EPS, B_ID / 2 + CHAMFER, B_ID / 2, N).translate((0, 0, -EPS))
+    # socket A: horizontal, mouth at A_MOUTH_X, then the taper down to the 42 mm bore
+    a_start = np.array([A_MOUTH_X, 0, J2[2]])
+    bore_a = orient(tube_bore(A_ID / 2, A_LEN - 0.25), a_start, -LEFT)
+    taper = orient(taper_cone(), a_start + [A_LEN, 0, 0], -LEFT)
+    return body - passage - mouth_b - bore_a - taper
 
 
 def breakaway_support():
